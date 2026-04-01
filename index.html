@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Virtual Try-Ons</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      .upload-section {
+        margin-bottom: 20px;
+      }
+      .upload-section label {
+        display: block;
+        margin-bottom: 5px;
+        font-weight: bold;
+      }
+      .upload-section input {
+        margin-bottom: 10px;
+      }
+      button {
+        background-color: #007bff;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        cursor: pointer;
+        font-size: 16px;
+      }
+      button:hover {
+        background-color: #0056b3;
+      }
+      button:disabled {
+        background-color: #ccc;
+        cursor: not-allowed;
+      }
+      #results {
+        margin-top: 20px;
+      }
+      .result-item {
+        margin-bottom: 20px;
+      }
+      .result-item img {
+        max-width: 100%;
+        height: auto;
+      }
+      .result-item p {
+        margin: 5px 0;
+        font-weight: bold;
+      }
+      .loading {
+        text-align: center;
+        margin: 20px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Virtual Try-Ons</h1>
+    <p>
+      Upload a person's image and clothing images to generate virtual try-ons
+      using AI.
+    </p>
+
+    <div class="upload-section">
+      <label for="personImage">Person Image:</label>
+      <input type="file" id="personImage" accept="image/*" required />
+    </div>
+
+    <div class="upload-section">
+      <label for="clothingImages">Clothing Images (select multiple):</label>
+      <input
+        type="file"
+        id="clothingImages"
+        accept="image/*"
+        multiple
+        required
+      />
+    </div>
+
+    <button id="generateBtn" onclick="generate()">Generate Try-Ons</button>
+
+    <div id="loading" class="loading" style="display: none">
+      Generating try-ons... This may take a few moments.
+    </div>
+
+    <div id="results"></div>
+
+    <script>
+      async function generate() {
+        const personFile = document.getElementById("personImage").files[0];
+        const clothingFiles = document.getElementById("clothingImages").files;
+
+        if (!personFile) {
+          alert("Please select a person image.");
+          return;
+        }
+
+        if (clothingFiles.length === 0) {
+          alert("Please select at least one clothing image.");
+          return;
+        }
+
+        const generateBtn = document.getElementById("generateBtn");
+        const loading = document.getElementById("loading");
+        const results = document.getElementById("results");
+
+        generateBtn.disabled = true;
+        loading.style.display = "block";
+        results.innerHTML = "";
+
+        try {
+          // Convert files to base64
+          const personData = await fileToBase64(personFile);
+          const clothingData = await Promise.all(
+            Array.from(clothingFiles).map(fileToBase64),
+          );
+
+          // Send to API
+          const response = await fetch("/api/generate", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              personImage: personData,
+              clothingImages: clothingData,
+            }),
+          });
+
+          const data = await response.json();
+
+          if (data.success) {
+            displayResults(data.results);
+          } else {
+            alert("Error: " + data.error);
+          }
+        } catch (error) {
+          console.error("Error:", error);
+          alert("An error occurred while generating try-ons.");
+        } finally {
+          generateBtn.disabled = false;
+          loading.style.display = "none";
+        }
+      }
+
+      function fileToBase64(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function displayResults(results) {
+        const container = document.getElementById("results");
+        container.innerHTML = "<h2>Generated Try-Ons:</h2>";
+
+        results.forEach((result, index) => {
+          const div = document.createElement("div");
+          div.className = "result-item";
+
+          const img = document.createElement("img");
+          img.src = `data:${result.mimeType};base64,${result.data}`;
+          img.alt = result.pose;
+
+          const p = document.createElement("p");
+          p.textContent = `Pose ${index + 1}: ${result.pose}`;
+
+          div.appendChild(p);
+          div.appendChild(img);
+          container.appendChild(div);
+        });
+      }
+    </script>
+  </body>
+</html>
